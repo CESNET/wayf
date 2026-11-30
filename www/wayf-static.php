@@ -21,6 +21,28 @@ define( "EC", "EC" );  // EC index to entities
 define( "RA", "RA" );  // RegistrationAuthority index to entities
 define( "HIDEFROMDISCOVERY", "http://refeds.org/category/hide-from-discovery" ); // Entity Category - Hide From Discovery
 
+// Security headers - this page doesn't use any javascript, so forbid it completely
+header("Content-Security-Policy: script-src 'none'; object-src 'none'; base-uri 'none'");
+header("X-Content-Type-Options: nosniff");
+
+/** function h - escape string for safe output into HTML (text and attribute values)
+ *
+ * @param $str - string to escape
+ * @return escaped string
+ */
+function h($str) {
+    return htmlspecialchars((string)$str, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401, 'UTF-8');
+}
+
+/** function isSafeURL - allow only http(s) URLs (no javascript:, data: etc.)
+ *
+ * @param $url - URL to check
+ * @return true if URL uses http or https scheme
+ */
+function isSafeURL($url) {
+    return is_string($url) && preg_match('#^https?://#i', $url) === 1;
+}
+
 // Development mode
 $DEVEL = false;
 
@@ -152,9 +174,10 @@ function addIdP($label, $id, $logo) {
     }
 
 
-    echo "<a class=\"enabled\" title=\"" . $label . "\" href=\"" . $returnURL . $returnUrlParamCharacter . $returnIDVariable . "=" . $id . "\">\n";
-    echo "<img class=\"logo\" src=\"" . $logo . "\">\n";
-    echo "<span class=\"title\">" . $label . "</span>\n";
+    $href = $returnURL . $returnUrlParamCharacter . $returnIDVariable . "=" . $id;
+    echo "<a class=\"enabled\" title=\"" . h($label) . "\" href=\"" . h($href) . "\">\n";
+    echo "<img class=\"logo\" src=\"" . h($logo) . "\">\n";
+    echo "<span class=\"title\">" . h($label) . "</span>\n";
     echo "<hr>";
     echo "</a>\n";
 }
@@ -199,13 +222,17 @@ $charset = "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8
 
 $wayfURL = "https://$_SERVER[SERVER_NAME]/wayf-dev-static.php";
 
-$returnURL = $_GET['return'];
+$returnURL = isset($_GET['return']) ? $_GET['return'] : "";
+// only http(s) return URL is allowed, otherwise it could be used for javascript: injection
+$badReturnURL = !isSafeURL( $returnURL );
 $returnUrlParamCharacter = "&";
 if( strpos( $returnURL, '?' ) === false ) {
   $returnUrlParamCharacter = "?";
 }
 $useFilter = false;
-$entityID = $_GET['entityID'];
+if(isset($_GET['entityID'])) {
+    $entityID = $_GET['entityID'];
+}
 $lang = "cs";
 
 if(isset($_GET['kerberos'])) {
@@ -276,7 +303,7 @@ if(isset($_GET['dumb'])) {
 }
 
 
-if(!isset($entityID)) {
+if(!isset($entityID) || $badReturnURL) {
     // missing entityID
     echo $doctype;
     echo "<html><head>";
@@ -287,21 +314,21 @@ if(!isset($entityID)) {
 
     echo "<div id=\"nadpis_cs\"><h1>Nastala chyba</h1>";
     echo "Poskytovatel služby ke které se hlásíte nepředal všechny parametry potřebné pro přihlášení.<br>";
-    echo "K přihlášení je nutný alespoň parametr &quot;<i>entityID</i>&quot;.<br>";
+    echo "K přihlášení jsou nutné alespoň parametry &quot;<i>entityID</i>&quot; a &quot;<i>return</i>&quot; (http/https URL).<br>";
     echo "Seznam parametrů, které poskytovatel služby předal, můžete vidět v seznamu níže.<br>";
     echo "Dokumetaci k přihlašovací službě můžete najít na adrese <a href=\"http://www.eduid.cz/cesnet-ds\">http://www.eduid.cz/cesnet-ds</a></div>";
 
     echo "<div id=\"nadpis_en\"><h1>An error occured</h1>";
     echo "Service provider didn't send all parameters needed for login.<br>";
-    echo "For login is needed at least &quot;<i>entityID</i>&quot.<br>";
+    echo "For login are needed at least &quot;<i>entityID</i>&quot; and &quot;<i>return</i>&quot; (http/https URL).<br>";
     echo "List of parameters sended from service provider is below.";
     echo "<br>Documentation (in czech language) can be found at <a href=\"http://www.eduid.cz/cesnet-ds\">http://www.eduid.cz/cesnet-ds</a></div>";
 
     echo"<div id=\"paramlist\"><h2>Seznam parametrů / List of parameters</h2>";
 
     foreach($_GET as $key => $value) {
-        $gkey = filter_var($_GET[$key], FILTER_SANITIZE_FULL_SPECIAL_CHARS);
-        $gval = filter_var($_GET[$value], FILTER_SANITIZE_FULL_SPECIAL_CHARS);
+        $gkey = h($key);
+        $gval = is_array($value) ? "Array" : h($value);
         echo "[$gkey] = [$gval]<br>\n";
     }
     echo "</div><div class=\"roztah\"></div>";
@@ -496,7 +523,7 @@ else {
     echo "<div class=\"bottom\">\n";
 
     // show available languages
-    $pself = $_SERVER["PHP_SELF"];
+    $pself = h($_SERVER["SCRIPT_NAME"]);
 
     if( $langStyle == "txt" ) {
       echo "<div class=\"lang\">\n";
