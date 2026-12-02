@@ -65,6 +65,11 @@ function urldecodeToArray($url) {
     return $ret_ar;
 }
 
+/* encode string as javascript string literal, safe inside <script> element */
+function jsString($str) {
+    return json_encode((string)$str, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+}
+
 /* pass variable from php to javascript */
 function addVariable($varName, $varValue, $isRecursion=false) {
     if(!is_array($varValue)) {
@@ -87,7 +92,7 @@ function addVariable($varName, $varValue, $isRecursion=false) {
         echo ")";
     }
     else if(gettype($varValue) == "string") {
-        echo "\"$varValue\"";
+        echo jsString($varValue);
     }
     else if(gettype($varValue) == "boolean") {
         $str = $varValue ? "true" : "false";
@@ -448,7 +453,7 @@ else {
 	}
         // echo "// $gkey = $gval\n";
     }
-    echo "var otherParams = \"$otherParams\";\n";
+    echo "var otherParams = " . jsString($otherParams) . ";\n";
     echo "var useFilter = ";
     if($useFilter) {
         echo "true";
@@ -458,7 +463,8 @@ else {
     }
     echo ";\n";
     if($useFilter) {
-        echo "var filter = $filter;\n";
+        // $filter is valid JSON (json_decode succeeded), escape only "<" and ">" to prevent </script> injection
+        echo "var filter = " . str_replace(array("<", ">"), array("\\u003c", "\\u003e"), $filter) . ";\n";
     }
 
     echo "var feedsStr = $allFeeds;\n";
@@ -469,10 +475,10 @@ else {
             $gval = filter_var($value, FILTER_SANITIZE_FULL_SPECIAL_CHARS);
             $getParams .= "&" . $kval . "=" . $gval;
     }
-    echo "var httpParameters = \"$getParams\";\n";
+    echo "var httpParameters = " . jsString($getParams) . ";\n";
 
     if( isset( $_GET['entityID'] )) {
-      echo "var SPentityID = \"". sanitizeURL($_GET['entityID'])."\";\n" ;
+      echo "var SPentityID = " . jsString(sanitizeURL($_GET['entityID'])) . ";\n" ;
     }
 
     // ---------- Knihovny? Nein, danke! ----------
@@ -501,7 +507,7 @@ else {
     }
    // -------------------------------------------
 
-    echo "var noHTML5URL = \"" . $failbackWayf . "?" . $qs . "\";\n";
+    echo "var noHTML5URL = " . jsString($failbackWayf . "?" . $qs) . ";\n";
 
     /* decommission dsx alert hack */
     if( $organizationHelpImage == "geant-logo-gray.png" ) {
@@ -512,7 +518,7 @@ else {
     echo "</script>\n";
     echo "<noscript>\n";
 
-    echo "<meta http-equiv=\"refresh\" content=\"2;url=" . $failbackWayf . "?" . $qs . "\">\n";
+    echo "<meta http-equiv=\"refresh\" content=\"2;url=" . htmlspecialchars($failbackWayf . "?" . $qs, ENT_QUOTES, 'UTF-8') . "\">\n";
 
     echo "</noscript>\n";
     echo "</head>\n";
